@@ -1,5 +1,7 @@
 # OpenGate Installer
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-amxcs-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/amxcs)
+
 PlayStation 2 Homebrew installer for **OpenGate** (`OPENGATE` + `wLaunchELF v4.80 R3Z`) with Clean Factory PS2 Format and Card Verification.
 
 ## Compatibility
@@ -14,3 +16,5 @@ PlayStation 2 Homebrew installer for **OpenGate** (`OPENGATE` + `wLaunchELF v4.8
 1. **Clean Factory PS2 Format** — restores factory PS2 filesystem preserving bad-block table.
 2. **Install OpenGate** — installs minimal OpenGate bootloader + `BOOT/BOOT.ELF` (`wLaunchELF v4.80 R3Z`), with non-destructive ECC compatibility check before writing.
 3. **Verify Card & Installation** — checks geometry, MagicGate auth, filesystem/ECC, `BOOT/BOOT.ELF`, and OpenGate integrity.
+
+If this helped your console, you can [buy me a coffee](https://ko-fi.com/amxcs).
