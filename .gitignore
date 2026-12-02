@@ -1,0 +1,7 @@
+*.o
+*.elf
+*.ELF
+*.irx
+*_irx.c
+iop/obj/
+.DS_Store
