@@ -851,7 +851,8 @@ void ui_run(void)
             } else if (btn & PAD_CIRCLE) {
                 break;
             } else if (btn & PAD_CROSS) {
-                refresh_card_state();
+                if (!g_card.present)
+                    refresh_card_state();
                 if (!g_card.present) {
                     g_screen = SCR_RESULT;
                     g_res_ok = 0;

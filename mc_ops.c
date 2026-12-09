@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tamtypes.h>
+#include <unistd.h>
 #include <zlib.h>
 
 #include "ecc.h"
@@ -338,6 +339,26 @@ static int erase_and_program_block(int port, uint32_t block, uint32_t block_size
     return erase_and_program_block_ex(port, block, block_size, blk_pages528, 1, err, err_len);
 }
 
+static int og_probe_card_wait(int port, og_card_mode_t mode, og_card_info_t *out,
+                              int max_wait_sec, og_progress_cb cb, void *ctx)
+{
+    int r = og_probe_card(port, mode, out);
+    if (r == 0)
+        return 0;
+    int max_tries = max_wait_sec * 2; /* 500 ms per retry */
+    for (int t = 1; t <= max_tries; t++) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Waiting for card ready (%d/%ds, code %d)...",
+                 (t + 1) / 2, max_wait_sec, r);
+        emit_progress(cb, ctx, 2, msg);
+        usleep(500000);
+        r = og_probe_card(port, mode, out);
+        if (r == 0)
+            return 0;
+    }
+    return r;
+}
+
 int og_ecc_write_probe(int port, og_card_mode_t mode, og_ecc_probe_result_t *out,
                        og_progress_cb cb, void *ctx)
 {
@@ -345,7 +366,7 @@ int og_ecc_write_probe(int port, og_card_mode_t mode, og_ecc_probe_result_t *out
     memcpy(out->written_delta, DELTA_EXPECTED, 3);
 
     og_card_info_t info;
-    int r = og_probe_card(port, mode, &info);
+    int r = og_probe_card_wait(port, mode, &info, 10, cb, ctx);
     if (r < 0) {
         out->rpc_err = r;
         snprintf(out->message, sizeof(out->message), "Card probe failed (%d)", r);
@@ -468,7 +489,7 @@ int og_format_factory(int port, og_card_mode_t mode, char *err_msg, int err_len,
     emit_progress(cb, ctx, 2, "Probing Memory Card...");
 
     og_card_info_t info;
-    int r = og_probe_card(port, mode, &info);
+    int r = og_probe_card_wait(port, mode, &info, 10, cb, ctx);
     if (r < 0) {
         snprintf(err_msg, (size_t)err_len, "Card not detected or auth rejected (%d).", r);
         return r;
@@ -650,7 +671,7 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
     emit_progress(cb, ctx, 2, "Checking card compatibility...");
 
     og_card_info_t info;
-    int r = og_probe_card(port, mode, &info);
+    int r = og_probe_card_wait(port, mode, &info, 10, cb, ctx);
     if (r < 0) {
         snprintf(err_msg, (size_t)err_len, "Card probe failed (%d).", r);
         return r;
@@ -1327,7 +1348,7 @@ int og_verify_card(int port, og_card_mode_t mode, og_verify_report_t *rep,
     reset_fat_cache();
     emit_progress(cb, ctx, 5, "Probing card geometry...");
 
-    int r = og_probe_card(port, mode, &rep->info);
+    int r = og_probe_card_wait(port, mode, &rep->info, 10, cb, ctx);
     if (r < 0) {
         snprintf(rep->summary, sizeof(rep->summary), "No compatible card detected (%d).", r);
         return r;

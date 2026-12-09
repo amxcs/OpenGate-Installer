@@ -1349,6 +1349,8 @@ int opengate_raw_prepare(int port, int allow_no_auth, int *auth_ok)
         return sceMcResFailAuth;
     }
     for (int retry = 0; retry < 5; retry++) {
+        if (retry > 0)
+            DelayThread(20000);
         sio2packet_add(port, 0, 0xffffffff, NULL);
         sio2packet_add(port, 0, 0x08, NULL);
         sio2packet_add(port, 0, 0xfffffffe, NULL);
