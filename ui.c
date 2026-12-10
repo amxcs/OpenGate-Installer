@@ -876,7 +876,8 @@ void ui_run(void)
                 } else if (g_sel == ACT_INSTALL &&
                            ((g_card.block_size != 16u && g_card.block_size != 32u) ||
                             (g_card.total_pages != 16384u && g_card.total_pages != 32768u &&
-                             g_card.total_pages != 65536u && g_card.total_pages != 131072u))) {
+                             g_card.total_pages != 65536u && g_card.total_pages != 131072u &&
+                             g_card.total_pages != 262144u))) {
                     g_screen = SCR_RESULT;
                     g_res_ok = 0;
                     snprintf(g_res_title, sizeof(g_res_title), "UNSUPPORTED OPENGATE GEOMETRY");
@@ -886,7 +887,7 @@ void ui_run(void)
                              (unsigned long)g_card.total_pages,
                              (unsigned long)g_card.block_size);
                     snprintf(g_res_line2, sizeof(g_res_line2),
-                             "Supported OpenGate sizes: 8 / 16 / 32 / 64 MB (16 or 32 pg/blk).");
+                             "Supported OpenGate sizes: 8 / 16 / 32 / 64 / 128 MB (16 or 32 pg/blk).");
                     redraw_now();
                 } else {
                     g_pending_act = (action_t)g_sel;

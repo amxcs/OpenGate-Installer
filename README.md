@@ -8,8 +8,8 @@ PlayStation 2 Homebrew installer for **OpenGate** (`OPENGATE` + `wLaunchELF v4.8
 
 - **PS2 BIOS:** v2.20 and v2.30 (tested on `SCPH-77004` v2.20 and `SCPH-90004` v2.30)
 - **Slots:** Supported in both **MC0 (Slot 1)** and **MC1 (Slot 2)**
-- **OpenGate Install:** 8 / 16 / 32 / 64 MB PS2 Memory Cards with raw ECC write support (16 or 32 pages/block)
-- **Clean Format & Verify:** 8 / 16 / 32 / 64 MB Sony & 3rd-party Memory Cards
+- **OpenGate Install:** 8 / 16 / 32 / 64 / 128 MB PS2 Memory Cards with raw ECC write support (16 or 32 pages/block)
+- **Clean Format & Verify:** 8 / 16 / 32 / 64 / 128 MB Sony & 3rd-party Memory Cards
 
 ## Features
 

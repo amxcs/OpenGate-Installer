@@ -642,7 +642,7 @@ int og_format_factory(int port, og_card_mode_t mode, char *err_msg, int err_len,
     return 0;
 }
 
-static uint32_t g_fat_places[256];
+static uint32_t g_fat_places[512];
 
 static uint32_t og_fat_offset_page(uint32_t rel_c)
 {
@@ -679,7 +679,8 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
     if (info.page_size != 512u ||
         (info.block_size != 16u && info.block_size != 32u) ||
         (info.total_pages != 16384u && info.total_pages != 32768u &&
-         info.total_pages != 65536u && info.total_pages != 131072u)) {
+         info.total_pages != 65536u && info.total_pages != 131072u &&
+         info.total_pages != 262144u)) {
         snprintf(err_msg, (size_t)err_len,
                  "Unsupported OpenGate geometry (%lu MB, %lu pg/blk).",
                  (unsigned long)info.size_mb, (unsigned long)info.block_size);
@@ -691,16 +692,19 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
     const uint32_t total_pages = info.total_pages;
     const uint32_t total_blocks = total_pages / pages_per_blk;
     const uint32_t clusters_per_card = total_pages / 2u;
+    const uint32_t alloc_off = (total_pages > 131072u) ? 530u : 273u;
+    const uint32_t num_ifc = (total_pages > 131072u) ? 2u : 1u;
     const uint32_t img_blocks = 16384u / pages_per_blk;
     const uint32_t max_img_blk = (img_blocks < total_blocks - 2u) ? img_blocks : (total_blocks - 2u);
     const uint32_t ifc_blk = 32u / pages_per_blk;
+    const uint32_t ifc_blk2 = (273u * 2u) / pages_per_blk;
     const uint32_t trig_blk = 201u / pages_per_blk;
     const uint32_t desc_blk = 254u / pages_per_blk;
-    const uint32_t root0_blk = (273u * 2u) / pages_per_blk;
+    const uint32_t root0_blk = (alloc_off * 2u) / pages_per_blk;
     const uint32_t iop_blk = 10310u / pages_per_blk;
     const uint32_t ldr_blk_lo = 15000u / pages_per_blk;
     const uint32_t ldr_blk_hi = 15290u / pages_per_blk;
-    const uint32_t boot_start_blk = (273u / clusters_per_blk) + 2u;
+    const uint32_t boot_start_blk = (alloc_off / clusters_per_blk) + 2u;
 
     /* Non-destructive ECC write probe BEFORE touching card layout */
     og_ecc_probe_result_t ecc_res;
@@ -754,6 +758,7 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
 
     /* Ensure no fixed OpenGate block is in bad_blocks */
     if (is_bad_block(bad_blocks, 0) || is_bad_block(bad_blocks, ifc_blk) ||
+        (num_ifc > 1u && is_bad_block(bad_blocks, ifc_blk2)) ||
         is_bad_block(bad_blocks, trig_blk) || is_bad_block(bad_blocks, desc_blk) ||
         is_bad_block(bad_blocks, root0_blk) || is_bad_block(bad_blocks, iop_blk)) {
         free(img);
@@ -776,25 +781,26 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
     memset(img, 0xff, img_size);
 
     /* 1. Superblock (page 0) */
-    const uint32_t alloc_off = 273u;
     const uint32_t alloc_end = clusters_per_card - 2u * clusters_per_blk - alloc_off;
     const uint32_t num_fat = (alloc_end + 255u) / 256u;
 
     /* Build dynamic FAT cluster table: first 31 entries fixed at OG_FAT_PLACES[0..30],
-     * extra entries for 16/32/64 MB packed cleanly into unused clusters in 17..272.
+     * extra entries for 16/32/64 MB packed cleanly into unused clusters in 17..272,
+     * and for 128 MB into 274..529 (with second IFC at cluster 273).
      */
-    uint8_t fc_used[273];
+    uint8_t fc_used[530];
     memset(fc_used, 0, sizeof(fc_used));
     for (uint32_t i = 0; i < 31u; i++) {
         g_fat_places[i] = OG_FAT_PLACES[i];
         fc_used[OG_FAT_PLACES[i]] = 1u;
     }
     uint32_t fi_next = 31u;
-    static const uint32_t fc_ranges[4][2] = {
-        { 180u, 272u }, { 17u, 95u }, { 128u, 179u }, { 96u, 127u }
+    static const uint32_t fc_ranges[5][2] = {
+        { 180u, 272u }, { 17u, 95u }, { 128u, 179u }, { 96u, 127u }, { 274u, 529u }
     };
-    for (int ri = 0; ri < 4 && fi_next < num_fat; ri++) {
+    for (int ri = 0; ri < 5 && fi_next < num_fat; ri++) {
         for (uint32_t c = fc_ranges[ri][0]; c <= fc_ranges[ri][1] && fi_next < num_fat; c++) {
+            if (c >= alloc_off) break;
             if (!fc_used[c]) {
                 fc_used[c] = 1u;
                 g_fat_places[fi_next++] = c;
@@ -823,20 +829,29 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
     wr32(sb + 60, 0u);
     wr32(sb + 64, total_blocks - 1u);
     wr32(sb + 68, total_blocks - 2u);
-    for (int i = 0; i < 32; i++)
-        wr32(sb + 80 + i * 4, (i == 0) ? 16u : 0xffffffffu);
+    for (int i = 0; i < 32; i++) {
+        uint32_t ifc_c = 0xffffffffu;
+        if (i == 0) ifc_c = 16u;
+        else if (i == 1 && num_ifc > 1u) ifc_c = 273u;
+        wr32(sb + 80 + i * 4, ifc_c);
+    }
     for (int i = 0; i < 32; i++)
         wr32(sb + 208 + i * 4, (uint32_t)bad_blocks[i]);
     sb[336] = 2u;
     sb[337] = (uint8_t)info.flags;
 
-    /* 2. IFC (cluster 16 -> pages 32..33) */
-    memset(img + 32u * OG_PAGE, 0, 512);
-    memset(img + 33u * OG_PAGE, 0, 512);
-    for (uint32_t i = 0; i < 256u; i++) {
-        uint32_t pg = (i < 128u) ? 32u : 33u;
-        uint32_t val = (i < num_fat) ? g_fat_places[i] : 0xffffffffu;
-        wr32(img + (size_t)pg * OG_PAGE + (i % 128u) * 4u, val);
+    /* 2. IFC (cluster 16 -> pages 32..33, plus cluster 273 -> pages 546..547 for 128 MB) */
+    for (uint32_t ifc_i = 0; ifc_i < num_ifc; ifc_i++) {
+        uint32_t ifc_clus = (ifc_i == 0u) ? 16u : 273u;
+        uint32_t pg0 = ifc_clus * 2u;
+        memset(img + (size_t)pg0 * OG_PAGE, 0, 512);
+        memset(img + (size_t)(pg0 + 1u) * OG_PAGE, 0, 512);
+        for (uint32_t i = 0; i < 256u; i++) {
+            uint32_t pg = pg0 + (i >= 128u ? 1u : 0u);
+            uint32_t fi = ifc_i * 256u + i;
+            uint32_t val = (fi < num_fat) ? g_fat_places[fi] : 0xffffffffu;
+            wr32(img + (size_t)pg * OG_PAGE + (i % 128u) * 4u, val);
+        }
     }
 
     /* 3. FAT pages initialized free/eof */
@@ -1281,7 +1296,8 @@ int og_install_opengate(int port, og_card_mode_t mode, char *err_msg, int err_le
             int pct = 78 + (int)((rem_done * 20u) / (rem_touched + 1u));
             emit_progress(cb, ctx, pct, step);
 
-            int verify_crit = (b == 0u || b == ifc_blk || b == trig_blk || b == desc_blk ||
+            int verify_crit = (b == 0u || b == ifc_blk || (num_ifc > 1u && b == ifc_blk2) ||
+                               b == trig_blk || b == desc_blk ||
                                b == iop_blk || (b >= ldr_blk_lo && b <= ldr_blk_hi));
             r = erase_and_program_block_ex(port, b, pages_per_blk, blk, verify_crit, err_msg, err_len);
             if (r < 0) {
